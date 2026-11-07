@@ -24,6 +24,11 @@ Reads `.investments` from the **current directory** and prints a table with
 one column per date and one row per account, grouped by category, with
 subtotals for each category and a grand total.
 
+A **Change** column to the left of the dates shows each row's percentage
+change in balance from its first displayed balance to its last (e.g.
+`+14.0%`). It is left blank for rows with fewer than two balances, and the
+column is omitted when the file has only one date.
+
 ### The `.investments` file
 
 Each entry is a date line followed by indented account lines:
@@ -74,17 +79,17 @@ separate accounts.
 prints:
 
 ```
-             |   2026-09-30    |    2026-10-31    |
--------------+-----------------+------------------+
-retirement   |                 |                  |
-  401k       |  57000.00 (500) |  58250.75 (500)  |
-  ira        |  68000.00       |  68400.10        |
-  Total      | 125000.00 (500) | 126650.85 (500)  |
-brokerage    |                 |                  |
-  index-fund |   5000.00 (200) |   4900.00 (-300) |
-  Total      |   5000.00 (200) |   4900.00 (-300) |
--------------+-----------------+------------------+
-TOTAL        | 130000.00 (700) | 131550.85 (200)  |
+             | Change |   2026-09-30    |    2026-10-31    |
+-------------+--------+-----------------+------------------+
+retirement   |        |                 |                  |
+  401k       |  +2.2% |  57000.00 (500) |  58250.75 (500)  |
+  ira        |  +0.6% |  68000.00       |  68400.10        |
+  Total      |  +1.3% | 125000.00 (500) | 126650.85 (500)  |
+brokerage    |        |                 |                  |
+  index-fund |  -2.0% |   5000.00 (200) |   4900.00 (-300) |
+  Total      |  -2.0% |   5000.00 (200) |   4900.00 (-300) |
+-------------+--------+-----------------+------------------+
+TOTAL        |  +1.2% | 130000.00 (700) | 131550.85 (200)  |
 ```
 
 ### Reading the table
@@ -120,22 +125,22 @@ TOTAL        | 130000.00 (700) | 131550.85 (200)  |
 
 Each column is only as wide as its contents. If all the dates don't fit side
 by side in your terminal, the table wraps into stacked blocks, each repeating
-the account names and totals. At 40 columns the example above prints:
+the account names and totals. At 50 columns the example above prints:
 
 ```
-             |   2026-09-30    |
--------------+-----------------+
-retirement   |                 |
-  401k       |  57000.00 (500) |
+             | Change |   2026-09-30    |
+-------------+--------+-----------------+
+retirement   |        |                 |
+  401k       |  +2.2% |  57000.00 (500) |
   ...
-TOTAL        | 130000.00 (700) |
+TOTAL        |  +1.2% | 130000.00 (700) |
 
-             |    2026-10-31    |
--------------+------------------+
-retirement   |                  |
-  401k       |  58250.75 (500)  |
+             | Change |    2026-10-31    |
+-------------+--------+------------------+
+retirement   |        |                  |
+  401k       |  +2.2% |  58250.75 (500)  |
   ...
-TOTAL        | 131550.85 (200)  |
+TOTAL        |  +1.2% | 131550.85 (200)  |
 ```
 
 The width comes from the `COLUMNS` environment variable if it's set,

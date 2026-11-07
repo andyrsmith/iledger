@@ -289,6 +289,25 @@ impl Column<'_> {
     }
 }
 
+/// Header of the percentage-change column.
+const CHANGE: &str = "Change";
+
+/// Percentage change of a row's balance from its first to its last cell
+/// (e.g. `+14.0%`). `None` when the row has fewer than two balances, or the
+/// first is zero or either is not a number.
+fn change(cells: &[Option<Cell>]) -> Option<String> {
+    let mut present = cells.iter().flatten();
+    let first = present.next()?.amount.parse::<f64>().ok()?;
+    let last = present.last()?.amount.parse::<f64>().ok()?;
+    if first == 0.0 {
+        return None;
+    }
+    let pct = (last - first) / first.abs() * 100.0;
+    let text = format!("{pct:+.1}%");
+    // Avoid "-0.0%" for tiny decreases that round away.
+    Some(if text == "-0.0%" { "+0.0%".to_string() } else { text })
+}
+
 /// Label of the per-category total row (indented under the category).
 const CATEGORY_TOTAL: &str = "Total";
 /// Label of the grand-total row at the bottom.
@@ -385,6 +404,20 @@ pub fn render(investments: &[Investment], max_width: Option<usize>) -> String {
         .chain([NAME_WIDTH])
         .max()
         .unwrap();
+    // The change column is only meaningful with at least two dates.
+    let changes: Vec<Option<String>> = rows
+        .iter()
+        .map(|r| match r {
+            Row::Data(_, cells) if dates.len() >= 2 => change(cells),
+            _ => None,
+        })
+        .collect();
+    let change_width = (dates.len() >= 2).then(|| {
+        changes.iter().flatten().map(|c| c.chars().count()).chain([CHANGE.len()]).max().unwrap()
+    });
+    // Characters the change column adds to a line: `| ` + content + ` `.
+    let prefix_width = name_width + change_width.map_or(0, |w| w + 3);
+
     let pad = |s: &str| format!("{s}{}", " ".repeat(name_width.saturating_sub(s.chars().count())));
 
     // Greedily pack columns into blocks no wider than max_width (each block
@@ -394,7 +427,7 @@ pub fn render(investments: &[Investment], max_width: Option<usize>) -> String {
     let mut start = 0;
     while start < columns.len() {
         let mut end = start + 1;
-        let mut used = name_width + 1 + columns[start].total_width();
+        let mut used = prefix_width + 1 + columns[start].total_width();
         while end < columns.len() {
             let next = used + columns[end].total_width();
             if max_width.is_some_and(|m| next > m) {
@@ -417,8 +450,14 @@ pub fn render(investments: &[Investment], max_width: Option<usize>) -> String {
         }
         let block = &columns[range.clone()];
 
-        let line = |out: &mut String, name: &str, cells: &mut dyn Iterator<Item = String>| {
+        let line = |out: &mut String,
+                    name: &str,
+                    change: Option<&str>,
+                    cells: &mut dyn Iterator<Item = String>| {
             out.push_str(&pad(name));
+            if let Some(w) = change_width {
+                out.push_str(&format!("| {:>w$} ", change.unwrap_or("")));
+            }
             for c in cells {
                 out.push_str("| ");
                 out.push_str(&c);
@@ -429,26 +468,33 @@ pub fn render(investments: &[Investment], max_width: Option<usize>) -> String {
 
         // Separator: -------+-------+
         let mut rule = "-".repeat(name_width);
+        if let Some(w) = change_width {
+            rule.push('+');
+            rule.push_str(&"-".repeat(w + 2));
+        }
         for col in block {
             rule.push('+');
             rule.push_str(&"-".repeat(col.content_width() + 2));
         }
         rule.push_str("+\n");
 
-        line(&mut out, "", &mut block.iter().map(Column::header));
+        let header = change_width.map(|w| format!("{CHANGE:^w$}"));
+        line(&mut out, "", header.as_deref(), &mut block.iter().map(Column::header));
         out.push_str(&rule);
 
-        for row in &rows {
+        for (row, change) in rows.iter().zip(&changes) {
             match row {
                 Row::Heading(name) => line(
                     &mut out,
                     name,
+                    None,
                     &mut block.iter().map(|col| " ".repeat(col.content_width())),
                 ),
                 Row::Rule => out.push_str(&rule),
                 Row::Data(name, cells) => line(
                     &mut out,
                     name,
+                    change.as_deref(),
                     &mut block.iter().zip(&cells[range.clone()]).map(|(col, c)| col.cell(c.as_ref())),
                 ),
             }
@@ -527,12 +573,12 @@ mod tests {
     fn renders_sample_table() {
         let out = render(&parse(SAMPLE).unwrap(), None);
         let expected = [
-            "            | 2025-11-30 | 2025-12-31 |  2026-01-30  |",
-            "------------+------------+------------+--------------+",
-            "trowe       |      57000 |      63000 |  65000 (400) |",
-            "vangruad    |      68000 |      73000 |  75000       |",
-            "------------+------------+------------+--------------+",
-            "TOTAL       |     125000 |     136000 | 140000 (400) |",
+            "            | Change | 2025-11-30 | 2025-12-31 |  2026-01-30  |",
+            "------------+--------+------------+------------+--------------+",
+            "trowe       | +14.0% |      57000 |      63000 |  65000 (400) |",
+            "vangruad    | +10.3% |      68000 |      73000 |  75000       |",
+            "------------+--------+------------+------------+--------------+",
+            "TOTAL       | +12.0% |     125000 |     136000 | 140000 (400) |",
             "",
         ]
         .join("\n");
@@ -541,14 +587,31 @@ mod tests {
 
     #[test]
     fn wraps_columns_to_fit_width() {
-        let out = render(&parse(SAMPLE).unwrap(), Some(40));
-        assert!(out.lines().all(|l| l.chars().count() <= 40), "{out}");
+        let out = render(&parse(SAMPLE).unwrap(), Some(49));
+        assert!(out.lines().all(|l| l.chars().count() <= 49), "{out}");
         // Two blocks, each with a header, rule and two account rows.
         let blocks: Vec<&str> = out.split("\n\n").collect();
         assert_eq!(blocks.len(), 2, "{out}");
         assert!(blocks[0].contains("2025-11-30") && blocks[0].contains("2025-12-31"));
         assert!(blocks[1].contains("2026-01-30") && blocks[1].contains("65000 (400)"));
         assert!(blocks[1].lines().nth(2).unwrap().starts_with("trowe "));
+        // The change column is repeated in every block.
+        assert!(blocks.iter().all(|b| b.contains("| Change |") && b.contains("+14.0%")));
+    }
+
+    #[test]
+    fn change_is_first_to_last_balance() {
+        let cell = |a: &str| Some(Cell { amount: a.to_string(), contribution: None });
+        assert_eq!(change(&[cell("200"), None, cell("150")]).as_deref(), Some("-25.0%"));
+        assert_eq!(change(&[None, cell("100"), cell("100.00")]).as_deref(), Some("+0.0%"));
+        assert_eq!(change(&[cell("100"), None]), None);
+        assert_eq!(change(&[cell("0"), cell("100")]), None);
+    }
+
+    #[test]
+    fn single_date_has_no_change_column() {
+        let out = render(&parse("2026-01-01 x\n    a  10\n").unwrap(), None);
+        assert!(!out.contains("Change"), "{out}");
     }
 
     #[test]
@@ -629,6 +692,10 @@ mod tests {
         assert!(lines[10].contains("130000 (300)"), "{out}");
         assert!(lines[10].contains(" 68500 "), "{out}");
         assert_eq!(lines.len(), 11);
+        assert!(lines[3].contains("| +10.5% |"), "{out}");
+        assert!(lines[7].contains("| +10.0% |"), "{out}");
+        // vangruad has only one balance, so no change is shown.
+        assert!(lines[4].contains(&format!("| {} |", " ".repeat(6))), "{out}");
         // vangruad has no October balance: its row ends in a blank cell.
         assert!(lines[4].ends_with(&format!("| {}|", " ".repeat(11))), "{out}");
         // Every row has the same width.
