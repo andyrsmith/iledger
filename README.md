@@ -1,4 +1,4 @@
-# Investment Tracker (Rust)
+# iledger (Rust)
 
 A command-line tool to track and display investment portfolio data in a tabular format.
 
@@ -8,7 +8,7 @@ Inspired by hledger: a plain-text file instead of a monthly spreadsheet.
 
 ```bash
 cargo build --release
-./target/release/investment_tracker print-investments   # reads ./.investments
+./target/release/iledger print-investments   # reads ./.investments
 cargo test
 ```
 
@@ -17,7 +17,7 @@ No external dependencies; only the Rust standard library.
 ## `print-investments`
 
 ```bash
-investment_tracker print-investments
+iledger print-investments
 ```
 
 Reads `.investments` from the **current directory** and prints a table with
@@ -150,7 +150,7 @@ the window just run it again. To force a width, for example when saving to a
 file:
 
 ```bash
-COLUMNS=200 investment_tracker print-investments > report.txt
+COLUMNS=200 iledger print-investments > report.txt
 ```
 
 When there's no terminal and `COLUMNS` is unset, the table is printed on one

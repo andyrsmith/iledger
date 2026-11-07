@@ -4,13 +4,13 @@ use std::env;
 use std::process::ExitCode;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PROG: &str = "investment-tracker";
+const PROG: &str = "iledger";
 
 fn print_help() {
     println!(
         "usage: {PROG} [-h] [--version] <command>\n\
          \n\
-         Investment Tracker CLI\n\
+         iledger CLI\n\
          \n\
          options:\n  \
            -h, --help     show this help message and exit\n  \

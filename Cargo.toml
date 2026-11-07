@@ -1,12 +1,12 @@
 [package]
-name = "investment-tracker"
+name = "iledger"
 version = "0.1.0"
 edition = "2021"
 description = "A command-line tool to track and display investment portfolio data in a tabular format"
 license = "MIT"
 
 [[bin]]
-name = "investment_tracker"
+name = "iledger"
 path = "src/main.rs"
 
 [dependencies]
